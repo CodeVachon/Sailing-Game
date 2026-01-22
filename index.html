@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sailing Race Simulator</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      overflow: hidden;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    #game-container {
+      width: 100vw;
+      height: 100vh;
+      position: relative;
+    }
+
+    canvas {
+      display: block;
+    }
+
+    #hud {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      color: white;
+      text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+      pointer-events: none;
+    }
+
+    .hud-panel {
+      background: rgba(0, 0, 0, 0.5);
+      padding: 15px;
+      border-radius: 8px;
+      margin-bottom: 10px;
+    }
+
+    .hud-label {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #aaa;
+      margin-bottom: 5px;
+    }
+
+    .hud-value {
+      font-size: 24px;
+      font-weight: bold;
+    }
+
+    .indicator-bar {
+      width: 150px;
+      height: 20px;
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 10px;
+      overflow: hidden;
+      position: relative;
+      margin-top: 5px;
+    }
+
+    .indicator-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #4a90d9, #67b26f);
+      transition: width 0.1s ease;
+    }
+
+    .tiller-indicator {
+      width: 150px;
+      height: 20px;
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 10px;
+      position: relative;
+      margin-top: 5px;
+    }
+
+    .tiller-marker {
+      position: absolute;
+      top: 2px;
+      width: 6px;
+      height: 16px;
+      background: #fff;
+      border-radius: 3px;
+      transform: translateX(-50%);
+      transition: left 0.1s ease;
+    }
+
+    .tiller-center {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: rgba(255, 255, 255, 0.3);
+      transform: translateX(-50%);
+    }
+
+    #wind-indicator {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      width: 120px;
+      height: 120px;
+      pointer-events: none;
+    }
+
+    .wind-compass {
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.5);
+      border-radius: 50%;
+      position: relative;
+    }
+
+    .compass-label {
+      position: absolute;
+      color: white;
+      font-size: 12px;
+      font-weight: bold;
+      text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+    }
+
+    .compass-n { top: 5px; left: 50%; transform: translateX(-50%); }
+    .compass-s { bottom: 5px; left: 50%; transform: translateX(-50%); }
+    .compass-e { right: 5px; top: 50%; transform: translateY(-50%); }
+    .compass-w { left: 5px; top: 50%; transform: translateY(-50%); }
+
+    .wind-arrow {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 0;
+      height: 0;
+      transform-origin: center center;
+    }
+
+    .wind-arrow::before {
+      content: '';
+      position: absolute;
+      left: -4px;
+      top: -40px;
+      width: 0;
+      height: 0;
+      border-left: 8px solid transparent;
+      border-right: 8px solid transparent;
+      border-bottom: 20px solid #ff6b6b;
+    }
+
+    .wind-arrow::after {
+      content: '';
+      position: absolute;
+      left: -2px;
+      top: -20px;
+      width: 4px;
+      height: 25px;
+      background: #ff6b6b;
+    }
+
+    #controls-help {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: white;
+      text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+      background: rgba(0, 0, 0, 0.5);
+      padding: 10px 20px;
+      border-radius: 8px;
+      font-size: 14px;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <div id="hud">
+      <div class="hud-panel">
+        <div class="hud-label">Speed</div>
+        <div class="hud-value"><span id="speed-value">0.0</span> kts</div>
+      </div>
+      <div class="hud-panel">
+        <div class="hud-label">Tiller</div>
+        <div class="tiller-indicator">
+          <div class="tiller-center"></div>
+          <div class="tiller-marker" id="tiller-marker"></div>
+        </div>
+      </div>
+      <div class="hud-panel">
+        <div class="hud-label">Sail Trim</div>
+        <div class="indicator-bar">
+          <div class="indicator-fill" id="sail-trim-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="wind-indicator">
+      <div class="wind-compass">
+        <span class="compass-label compass-n">N</span>
+        <span class="compass-label compass-s">S</span>
+        <span class="compass-label compass-e">E</span>
+        <span class="compass-label compass-w">W</span>
+        <div class="wind-arrow" id="wind-arrow"></div>
+      </div>
+    </div>
+
+    <div id="controls-help">
+      <strong>A/D</strong> or <strong>←/→</strong>: Steer &nbsp; | &nbsp;
+      <strong>W/S</strong> or <strong>↑/↓</strong>: Sail Trim
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>
