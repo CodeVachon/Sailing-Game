@@ -23,37 +23,50 @@ export class Wind {
   private createWindIndicator(): void {
     this.arrow = new THREE.Group();
 
-    // Create a horizontal arrow laying on the water surface
-    // Arrow shaft (horizontal cylinder)
-    const shaftGeometry = new THREE.CylinderGeometry(0.4, 0.4, 12, 8);
-    const shaftMaterial = new THREE.MeshStandardMaterial({
+    // Create 2D arrow shape
+    const arrowShape = new THREE.Shape();
+    const length = 15;
+    const shaftWidth = 2;
+    const headWidth = 5;
+    const headLength = 5;
+
+    // Start at tail center
+    arrowShape.moveTo(0, -length / 2);
+    // Right side of shaft
+    arrowShape.lineTo(shaftWidth / 2, -length / 2);
+    arrowShape.lineTo(shaftWidth / 2, length / 2 - headLength);
+    // Right side of head
+    arrowShape.lineTo(headWidth / 2, length / 2 - headLength);
+    // Tip
+    arrowShape.lineTo(0, length / 2);
+    // Left side of head
+    arrowShape.lineTo(-headWidth / 2, length / 2 - headLength);
+    // Left side of shaft
+    arrowShape.lineTo(-shaftWidth / 2, length / 2 - headLength);
+    arrowShape.lineTo(-shaftWidth / 2, -length / 2);
+    arrowShape.lineTo(0, -length / 2);
+
+    // Extrude the shape
+    const extrudeSettings = {
+      depth: 1,
+      bevelEnabled: true,
+      bevelThickness: 0.3,
+      bevelSize: 0.3,
+      bevelSegments: 2,
+    };
+
+    const arrowGeometry = new THREE.ExtrudeGeometry(arrowShape, extrudeSettings);
+    const arrowMaterial = new THREE.MeshStandardMaterial({
       color: 0xff6b6b,
       emissive: 0xff6b6b,
-      emissiveIntensity: 0.5,
+      emissiveIntensity: 0.4,
     });
-    const shaft = new THREE.Mesh(shaftGeometry, shaftMaterial);
-    shaft.rotation.x = Math.PI / 2; // Lay horizontal
-    shaft.position.z = -3; // Offset back from arrow head
-    this.arrow.add(shaft);
 
-    // Arrow head (cone pointing forward)
-    const headGeometry = new THREE.ConeGeometry(1.2, 3, 8);
-    const headMaterial = new THREE.MeshStandardMaterial({
-      color: 0xff6b6b,
-      emissive: 0xff6b6b,
-      emissiveIntensity: 0.5,
-    });
-    const head = new THREE.Mesh(headGeometry, headMaterial);
-    head.rotation.x = -Math.PI / 2; // Point forward
-    head.position.z = 4.5;
-    this.arrow.add(head);
-
-    // Tail feathers for clarity
-    const tailGeometry = new THREE.ConeGeometry(0.8, 2, 8);
-    const tail = new THREE.Mesh(tailGeometry, headMaterial);
-    tail.rotation.x = Math.PI / 2; // Point backward
-    tail.position.z = -10;
-    this.arrow.add(tail);
+    const arrowMesh = new THREE.Mesh(arrowGeometry, arrowMaterial);
+    // Rotate to lay flat on water, pointing in Z direction
+    arrowMesh.rotation.x = -Math.PI / 2;
+    arrowMesh.position.y = -0.5; // Center the extrusion depth
+    this.arrow.add(arrowMesh);
 
     // Position will be set by setCourseCenter()
     this.arrow.position.set(0, 2, 0);

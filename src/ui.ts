@@ -1,6 +1,12 @@
 import { Boat } from "./boat";
 import { Wind } from "./wind";
 
+export interface RacePosition {
+  name: string;
+  progress: number;
+  isPlayer: boolean;
+}
+
 export class UI {
   private speedElement: HTMLElement;
   private tillerMarker: HTMLElement;
@@ -10,6 +16,8 @@ export class UI {
   private timerPanel: HTMLElement;
   private currentTimeElement: HTMLElement;
   private leaderboardElement: HTMLElement;
+  private racePositionsPanel: HTMLElement;
+  private racePositionsList: HTMLElement;
 
   constructor() {
     this.speedElement = document.getElementById("speed-value")!;
@@ -21,6 +29,9 @@ export class UI {
     this.timerPanel = panel;
     this.currentTimeElement = currentTime;
     this.leaderboardElement = leaderboard;
+    const { panel: posPanel, list: posList } = this.createRacePositionsPanel();
+    this.racePositionsPanel = posPanel;
+    this.racePositionsList = posList;
   }
 
   private createTimerPanel(): { panel: HTMLElement; currentTime: HTMLElement; leaderboard: HTMLElement } {
@@ -158,6 +169,53 @@ export class UI {
     } else {
       leaderboardPanel.style.display = "none";
     }
+  }
+
+  private createRacePositionsPanel(): { panel: HTMLElement; list: HTMLElement } {
+    const panel = document.createElement("div");
+    panel.id = "race-positions";
+    panel.innerHTML = `
+      <div class="hud-panel positions-panel">
+        <div class="hud-label">Race Positions</div>
+        <div id="positions-list"></div>
+      </div>
+    `;
+    panel.style.cssText = `
+      position: absolute;
+      top: 160px;
+      right: 20px;
+      color: white;
+      text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+      pointer-events: none;
+    `;
+
+    const positionsPanel = panel.querySelector(".positions-panel") as HTMLElement;
+    positionsPanel.style.cssText = `
+      background: rgba(0, 0, 0, 0.5);
+      padding: 15px 20px;
+      border-radius: 8px;
+      min-width: 140px;
+    `;
+
+    document.getElementById("game-container")!.appendChild(panel);
+
+    return {
+      panel,
+      list: panel.querySelector("#positions-list")!,
+    };
+  }
+
+  public updateRacePositions(positions: RacePosition[]): void {
+    this.racePositionsList.innerHTML = positions
+      .map((pos, index) => {
+        const positionNum = index + 1;
+        const highlight = pos.isPlayer ? 'color: #4a90d9; font-weight: bold;' : '';
+        const medal = positionNum === 1 ? ' \u{1F3C6}' : '';
+        return `<div style="margin: 8px 0; font-size: 16px; ${highlight}">
+          ${positionNum}. ${pos.name}${medal}
+        </div>`;
+      })
+      .join("");
   }
 
   public update(boat: Boat, wind: Wind): void {

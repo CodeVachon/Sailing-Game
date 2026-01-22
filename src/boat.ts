@@ -28,16 +28,16 @@ export class Boat {
   private readonly TILLER_RESPONSE = 3;
   private readonly SAIL_TRIM_SPEED = 1;
 
-  constructor(scene: THREE.Scene, startPosition: THREE.Vector3) {
+  constructor(scene: THREE.Scene, startPosition: THREE.Vector3, hullColor: number = 0xf5f5f5) {
     this.position = startPosition.clone();
     this.mesh = new THREE.Group();
 
-    this.createBoatGeometry();
+    this.createBoatGeometry(hullColor);
     this.mesh.position.copy(this.position);
     scene.add(this.mesh);
   }
 
-  private createBoatGeometry(): void {
+  private createBoatGeometry(hullColor: number): void {
     // Hull - simple boat shape
     const hullShape = new THREE.Shape();
     hullShape.moveTo(0, -3);
@@ -60,7 +60,7 @@ export class Boat {
     hullGeometry.translate(0, 0.6, 0);
 
     const hullMaterial = new THREE.MeshStandardMaterial({
-      color: 0xf5f5f5,
+      color: hullColor,
       roughness: 0.3,
       metalness: 0.1,
     });
@@ -246,5 +246,10 @@ export class Boat {
     this.sailTrim = 0.5;
     this.mesh.position.copy(this.position);
     this.mesh.rotation.set(0, 0, 0);
+  }
+
+  public setHullColor(color: number): void {
+    const material = this.hull.material as THREE.MeshStandardMaterial;
+    material.color.setHex(color);
   }
 }

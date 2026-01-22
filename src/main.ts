@@ -6,6 +6,7 @@ import { Wind } from "./wind";
 import { Course } from "./course";
 import { ChaseCamera } from "./camera";
 import { UI } from "./ui";
+import { AIBoat } from "./ai";
 
 class SailingGame {
   private scene: THREE.Scene;
@@ -37,6 +38,10 @@ class SailingGame {
   private hasStartedLap: boolean = false;
   private passedWindward: boolean = false;
   private passedWing: boolean = false;
+  private lapCount: number = 0;
+
+  // AI competitor
+  private aiBoat: AIBoat | null = null;
 
   constructor() {
     const container = document.getElementById("game-container")!;
@@ -63,6 +68,17 @@ class SailingGame {
     this.startPosition.z -= 5; // Slightly behind the line
     this.boat = new Boat(this.scene, this.startPosition);
     this.previousBoatPosition.copy(this.startPosition);
+
+    // Create AI competitor
+    const aiStartPosition = this.startPosition.clone();
+    aiStartPosition.x += 8; // Offset to the side of player
+    this.aiBoat = new AIBoat(this.scene, aiStartPosition, {
+      name: "Rookie",
+      difficulty: "easy",
+      hullColor: 0x4488ff, // Blue hull
+    });
+    // Set waypoints for AI navigation
+    this.aiBoat.setWaypoints(this.course.getRaceWaypoints());
 
     // Create chase camera
     this.chaseCamera = new ChaseCamera(this.boat);
@@ -126,9 +142,51 @@ class SailingGame {
     this.hasStartedLap = false;
     this.passedWindward = false;
     this.passedWing = false;
+    this.lapCount = 0;
     this.isPaused = false;
     this.ui.setPaused(false);
     this.ui.updateLapTime(0, this.lapTimes);
+
+    // Reset AI boat
+    if (this.aiBoat) {
+      const aiStartPosition = this.startPosition.clone();
+      aiStartPosition.x += 8;
+      this.aiBoat.reset(aiStartPosition);
+    }
+  }
+
+  /**
+   * Get race positions for all boats.
+   */
+  private getRacePositions(): { name: string; progress: number; isPlayer: boolean }[] {
+    const positions: { name: string; progress: number; isPlayer: boolean }[] = [];
+
+    // Calculate player progress
+    let playerProgress = this.lapCount * 1000;
+    if (this.hasStartedLap) {
+      if (this.passedWindward) playerProgress += 200;
+      if (this.passedWing) playerProgress += 200;
+    }
+
+    positions.push({
+      name: "You",
+      progress: playerProgress,
+      isPlayer: true,
+    });
+
+    // Add AI boat
+    if (this.aiBoat) {
+      positions.push({
+        name: this.aiBoat.name,
+        progress: this.aiBoat.getRaceProgress(),
+        isPlayer: false,
+      });
+    }
+
+    // Sort by progress (descending)
+    positions.sort((a, b) => b.progress - a.progress);
+
+    return positions;
   }
 
   private handleKeyUp(event: KeyboardEvent): void {
@@ -184,6 +242,11 @@ class SailingGame {
     // Update boat physics
     this.boat.updatePhysics(this.wind, deltaTime);
 
+    // Update AI boat
+    if (this.aiBoat) {
+      this.aiBoat.update(this.wind, this.course, this.gameTime, deltaTime);
+    }
+
     // Check for lap progress
     this.checkLapProgress();
 
@@ -204,6 +267,7 @@ class SailingGame {
     // Update UI
     this.ui.update(this.boat, this.wind);
     this.ui.updateLapTime(this.currentLapTime, this.lapTimes);
+    this.ui.updateRacePositions(this.getRacePositions());
 
     // Store previous position for next frame
     this.previousBoatPosition.copy(this.boat.position);
@@ -226,6 +290,7 @@ class SailingGame {
         } else if (this.passedWindward && this.passedWing) {
           // Completed a lap (crossed all marks and returned)
           this.lapTimes.push(this.currentLapTime);
+          this.lapCount++;
           // Keep only best 5 times
           this.lapTimes.sort((a, b) => a - b);
           if (this.lapTimes.length > 5) {

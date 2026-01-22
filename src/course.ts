@@ -258,4 +258,45 @@ export class Course {
     }
     return new THREE.Vector3(0, 0, 0);
   }
+
+  /**
+   * Get the ordered race waypoints for AI navigation.
+   * Returns: Start line center -> Windward mark -> Wing mark -> Finish line center
+   */
+  public getRaceWaypoints(): { position: THREE.Vector3; name: string }[] {
+    const windwardMark = this.markers.find(m => m.name === "Windward");
+    const wingMark = this.markers.find(m => m.name === "Wing");
+
+    const waypoints: { position: THREE.Vector3; name: string }[] = [];
+
+    // 1. Start line center (go through start)
+    waypoints.push({
+      position: this.startLine.center.clone(),
+      name: "Start",
+    });
+
+    // 2. Windward mark
+    if (windwardMark) {
+      waypoints.push({
+        position: windwardMark.position.clone(),
+        name: "Windward",
+      });
+    }
+
+    // 3. Wing mark
+    if (wingMark) {
+      waypoints.push({
+        position: wingMark.position.clone(),
+        name: "Wing",
+      });
+    }
+
+    // 4. Finish line center (same as start)
+    waypoints.push({
+      position: this.startLine.center.clone(),
+      name: "Finish",
+    });
+
+    return waypoints;
+  }
 }
