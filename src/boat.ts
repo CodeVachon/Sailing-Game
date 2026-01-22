@@ -19,6 +19,7 @@ export class Boat {
   private hull!: THREE.Mesh;
   private mast!: THREE.Mesh;
   private sail!: THREE.Mesh;
+  private boomPivot!: THREE.Group;
   private boom!: THREE.Mesh;
 
   // Physics constants
@@ -112,7 +113,11 @@ export class Boat {
     this.sail.castShadow = true;
     this.mesh.add(this.sail);
 
-    // Boom
+    // Boom with pivot at mast
+    this.boomPivot = new THREE.Group();
+    this.boomPivot.position.set(0, 2.3, 0.5); // Position at mast base
+    this.mesh.add(this.boomPivot);
+
     const boomGeometry = new THREE.CylinderGeometry(0.05, 0.05, 4, 8);
     const boomMaterial = new THREE.MeshStandardMaterial({
       color: 0x8b7355,
@@ -120,9 +125,9 @@ export class Boat {
     });
     this.boom = new THREE.Mesh(boomGeometry, boomMaterial);
     this.boom.rotation.x = Math.PI / 2;
-    this.boom.position.set(0, 2.3, -1.5);
+    this.boom.position.set(0, 0, -2); // Offset from pivot (half boom length back)
     this.boom.castShadow = true;
-    this.mesh.add(this.boom);
+    this.boomPivot.add(this.boom);
 
     // Rudder
     const rudderGeometry = new THREE.BoxGeometry(0.1, 1, 0.8);
@@ -219,15 +224,23 @@ export class Boat {
     const heelAngle = Math.sign(relativeWindAngle) * sailEfficiency * this.speed * 0.02;
     this.mesh.rotation.z = heelAngle;
 
-    // Update sail angle based on wind
+    // Update sail and boom angle based on wind
     const sailAngle = Math.sign(relativeWindAngle) * this.sailTrim * Math.PI * 0.4;
     this.sail.rotation.y = sailAngle;
-    this.boom.rotation.y = sailAngle;
-    this.boom.position.x = Math.sin(sailAngle) * 2;
-    this.boom.position.z = 0.5 - Math.cos(sailAngle) * 2;
+    this.boomPivot.rotation.y = sailAngle; // Rotate the pivot, boom follows
   }
 
   public getSpeedKnots(): number {
     return this.speed * 1.944; // Convert m/s to knots
+  }
+
+  public reset(startPosition: THREE.Vector3): void {
+    this.position.copy(startPosition);
+    this.rotation = 0;
+    this.speed = 0;
+    this.tillerAngle = 0;
+    this.sailTrim = 0.5;
+    this.mesh.position.copy(this.position);
+    this.mesh.rotation.set(0, 0, 0);
   }
 }

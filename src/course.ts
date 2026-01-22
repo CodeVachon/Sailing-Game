@@ -3,6 +3,8 @@ import * as THREE from "three";
 export interface CourseMarker {
   position: THREE.Vector3;
   mesh: THREE.Group;
+  flag: THREE.Mesh;
+  flagPole: THREE.Mesh;
   color: number;
   name: string;
 }
@@ -64,31 +66,31 @@ export class Course {
     cone.castShadow = true;
     markerGroup.add(cone);
 
-    // Flag pole
+    // Flag pole with pivot for wind rotation
+    const flagPivot = new THREE.Group();
+    flagPivot.position.y = 10;
+    markerGroup.add(flagPivot);
+
     const poleGeometry = new THREE.CylinderGeometry(0.1, 0.1, 6, 8);
     const poleMaterial = new THREE.MeshStandardMaterial({ color: 0x333333 });
     const pole = new THREE.Mesh(poleGeometry, poleMaterial);
-    pole.position.y = 10;
-    markerGroup.add(pole);
+    pole.position.y = 0;
+    flagPivot.add(pole);
 
-    // Flag
+    // Flag attached to pivot so it rotates with wind
     const flagGeometry = new THREE.PlaneGeometry(3, 2);
     const flagMaterial = new THREE.MeshStandardMaterial({
       color: color,
       side: THREE.DoubleSide,
     });
     const flag = new THREE.Mesh(flagGeometry, flagMaterial);
-    flag.position.set(1.5, 12, 0);
+    flag.position.set(1.5, 2, 0); // Offset from pole
     flag.castShadow = true;
-    markerGroup.add(flag);
+    flagPivot.add(flag);
 
-    // Animated flag wave
-    const animateFlag = () => {
-      const time = Date.now() * 0.003;
-      flag.rotation.y = Math.sin(time) * 0.2;
-      flag.position.x = 1.5 + Math.sin(time) * 0.3;
-    };
-    (markerGroup as any).animateFlag = animateFlag;
+    // Store flag pivot reference for wind updates
+    (markerGroup as any).flagPivot = flagPivot;
+    (markerGroup as any).flag = flag;
 
     // Floating ring at water level
     const ringGeometry = new THREE.TorusGeometry(3, 0.5, 8, 32);
@@ -108,6 +110,8 @@ export class Course {
     this.markers.push({
       position: position,
       mesh: markerGroup,
+      flag: flag,
+      flagPole: pole,
       color: color,
       name: name,
     });
@@ -133,16 +137,26 @@ export class Course {
     this.scene.add(line);
   }
 
-  public update(): void {
-    // Animate flags and add bobbing effect
+  public update(windDirection: number): void {
+    const time = Date.now() * 0.001;
+    // Wind direction is where wind comes FROM, flags point where wind goes TO
+    const windRadians = ((windDirection + 180) * Math.PI) / 180;
+
     for (const marker of this.markers) {
       // Bob the marker
-      const time = Date.now() * 0.001;
       marker.mesh.position.y = Math.sin(time + marker.position.x * 0.1) * 0.3;
 
-      // Animate flag if the function exists
-      if ((marker.mesh as any).animateFlag) {
-        (marker.mesh as any).animateFlag();
+      // Rotate flag pivot to point in wind direction
+      const flagPivot = (marker.mesh as any).flagPivot as THREE.Group;
+      if (flagPivot) {
+        flagPivot.rotation.y = windRadians;
+      }
+
+      // Add subtle wave animation to the flag itself
+      const flag = (marker.mesh as any).flag as THREE.Mesh;
+      if (flag) {
+        flag.rotation.y = Math.sin(time * 3 + marker.position.x) * 0.15;
+        flag.position.x = 1.5 + Math.sin(time * 3 + marker.position.x) * 0.2;
       }
     }
   }

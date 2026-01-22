@@ -26,6 +26,8 @@ class SailingGame {
 
   private lastTime: number = 0;
   private gameTime: number = 0;
+  private isPaused: boolean = false;
+  private startPosition: THREE.Vector3;
 
   constructor() {
     const container = document.getElementById("game-container")!;
@@ -45,8 +47,8 @@ class SailingGame {
     this.wind = new Wind(this.scene, 45, 15);
 
     // Create boat at starting position
-    const startPosition = new THREE.Vector3(0, 0, -30);
-    this.boat = new Boat(this.scene, startPosition);
+    this.startPosition = new THREE.Vector3(0, 0, -30);
+    this.boat = new Boat(this.scene, this.startPosition);
 
     // Create chase camera
     this.chaseCamera = new ChaseCamera(this.boat);
@@ -88,7 +90,24 @@ class SailingGame {
       case "ArrowDown":
         this.controls.sailOut = true;
         break;
+      case "Space":
+        this.togglePause();
+        break;
+      case "KeyR":
+        this.resetGame();
+        break;
     }
+  }
+
+  private togglePause(): void {
+    this.isPaused = !this.isPaused;
+    this.ui.setPaused(this.isPaused);
+  }
+
+  private resetGame(): void {
+    this.boat.reset(this.startPosition);
+    this.isPaused = false;
+    this.ui.setPaused(false);
   }
 
   private handleKeyUp(event: KeyboardEvent): void {
@@ -123,12 +142,14 @@ class SailingGame {
     const currentTime = performance.now();
     const deltaTime = Math.min((currentTime - this.lastTime) / 1000, 0.1);
     this.lastTime = currentTime;
-    this.gameTime += deltaTime;
 
-    // Update game systems
-    this.update(deltaTime);
+    if (!this.isPaused) {
+      this.gameTime += deltaTime;
+      // Update game systems
+      this.update(deltaTime);
+    }
 
-    // Render
+    // Always render (even when paused)
     this.renderer.render(this.scene, this.chaseCamera.getCamera());
   }
 
@@ -152,7 +173,7 @@ class SailingGame {
     updateWater(this.water, this.gameTime);
 
     // Update course markers animation
-    this.course.update();
+    this.course.update(this.wind.direction);
 
     // Update UI
     this.ui.update(this.boat, this.wind);
