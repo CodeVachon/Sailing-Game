@@ -9,6 +9,13 @@ export interface CourseMarker {
   name: string;
 }
 
+export interface CourseIsland {
+  position: THREE.Vector3;
+  mesh: THREE.Group;
+  trees: THREE.Group[];
+  name: string;
+}
+
 export interface StartLine {
   port: THREE.Vector3;      // Left buoy (when facing course)
   starboard: THREE.Vector3; // Right buoy
@@ -17,6 +24,7 @@ export interface StartLine {
 
 export class Course {
   public markers: CourseMarker[] = [];
+  public islands: CourseIsland[] = [];
   public startLine!: StartLine;
   private scene: THREE.Scene;
   private startLineWidth: number = 25;
@@ -60,6 +68,9 @@ export class Course {
     this.createCourseLine(startStarboardPos, windwardPos);
     this.createCourseLine(windwardPos, wingPos);
     this.createCourseLine(wingPos, startStarboardPos);
+
+    // Create decorative islands around the course perimeter
+    this.createIslands();
   }
 
   private createStartFinishLine(start: THREE.Vector3, end: THREE.Vector3): void {
@@ -215,6 +226,119 @@ export class Course {
     this.scene.add(line);
   }
 
+  private createIslands(): void {
+    // Island positions around the course perimeter (outside race area)
+    const islandConfigs = [
+      { position: new THREE.Vector3(-120, 0, 60), size: 18, name: "Northwest Island" },
+      { position: new THREE.Vector3(-80, 0, 140), size: 12, name: "Northeast Island" },
+      { position: new THREE.Vector3(200, 0, 80), size: 17, name: "East Island" },
+      { position: new THREE.Vector3(160, 0, -80), size: 8, name: "Southeast Island" },
+      { position: new THREE.Vector3(-100, 0, -140), size: 13, name: "Southwest Island" },
+      { position: new THREE.Vector3(-140, 0, -40), size: 7, name: "West Island" },
+    ];
+
+    for (const config of islandConfigs) {
+      this.createIsland(config.position, config.size, config.name);
+    }
+  }
+
+  private createIsland(position: THREE.Vector3, size: number, name: string): void {
+    const islandGroup = new THREE.Group();
+    const trees: THREE.Group[] = [];
+
+    // Sandy beach ring at water level
+    const beachGeometry = new THREE.TorusGeometry(size, size * 0.3, 8, 32);
+    const beachMaterial = new THREE.MeshStandardMaterial({
+      color: 0xc2b280, // Sandy tan
+      roughness: 0.9,
+    });
+    const beach = new THREE.Mesh(beachGeometry, beachMaterial);
+    beach.rotation.x = -Math.PI / 2;
+    beach.position.y = 0.1;
+    beach.receiveShadow = true;
+    islandGroup.add(beach);
+
+    // Green terrain mound (flattened cone)
+    const terrainHeight = size * 0.3 + Math.random() * size * 0.2;
+    const terrainGeometry = new THREE.ConeGeometry(size * 0.85, terrainHeight, 16);
+    const terrainMaterial = new THREE.MeshStandardMaterial({
+      color: 0x228b22, // Forest green
+      roughness: 0.8,
+    });
+    const terrain = new THREE.Mesh(terrainGeometry, terrainMaterial);
+    terrain.position.y = terrainHeight / 2;
+    terrain.receiveShadow = true;
+    terrain.castShadow = true;
+    islandGroup.add(terrain);
+
+    // Add trees (3-5 per island, scaled to island size)
+    const treeCount = Math.floor(3 + Math.random() * 3);
+    for (let i = 0; i < treeCount; i++) {
+      const tree = this.createTree(size);
+
+      // Position trees randomly on the terrain surface
+      const angle = Math.random() * Math.PI * 2;
+      const distance = Math.random() * size * 0.5;
+      tree.position.x = Math.cos(angle) * distance;
+      tree.position.z = Math.sin(angle) * distance;
+
+      // Calculate Y position based on terrain height at this distance
+      const heightAtDistance = terrainHeight * (1 - distance / (size * 0.85));
+      tree.position.y = Math.max(heightAtDistance * 0.8, terrainHeight * 0.3);
+
+      islandGroup.add(tree);
+      trees.push(tree);
+    }
+
+    islandGroup.position.copy(position);
+    this.scene.add(islandGroup);
+
+    this.islands.push({
+      position: position,
+      mesh: islandGroup,
+      trees: trees,
+      name: name,
+    });
+  }
+
+  private createTree(islandSize: number): THREE.Group {
+    const treeGroup = new THREE.Group();
+
+    // Scale tree based on island size
+    const treeScale = 0.8 + Math.random() * 0.4;
+    const trunkHeight = (1 + islandSize * 0.1) * treeScale;
+    const trunkRadius = 0.2 * treeScale;
+
+    // Brown trunk
+    const trunkGeometry = new THREE.CylinderGeometry(trunkRadius * 0.7, trunkRadius, trunkHeight, 8);
+    const trunkMaterial = new THREE.MeshStandardMaterial({
+      color: 0x8b4513, // Saddle brown
+      roughness: 0.9,
+    });
+    const trunk = new THREE.Mesh(trunkGeometry, trunkMaterial);
+    trunk.position.y = trunkHeight / 2;
+    trunk.castShadow = true;
+    treeGroup.add(trunk);
+
+    // Green foliage (cone for palm-like trees)
+    const foliageHeight = trunkHeight * 1.2;
+    const foliageRadius = trunkHeight * 0.6;
+    const foliageGeometry = new THREE.ConeGeometry(foliageRadius, foliageHeight, 8);
+    const foliageMaterial = new THREE.MeshStandardMaterial({
+      color: 0x2e8b57, // Sea green
+      roughness: 0.8,
+    });
+    const foliage = new THREE.Mesh(foliageGeometry, foliageMaterial);
+    foliage.position.y = trunkHeight + foliageHeight * 0.4;
+    foliage.castShadow = true;
+    treeGroup.add(foliage);
+
+    // Store foliage reference for wind animation
+    (treeGroup as any).foliage = foliage;
+
+    return treeGroup;
+  }
+
   public update(windDirection: number): void {
     const time = Date.now() * 0.001;
     // Wind direction is where wind comes FROM, flags point where wind goes TO
@@ -236,6 +360,21 @@ export class Course {
         flag.rotation.y = Math.sin(time * 3 + marker.position.x) * 0.15;
         flag.position.x = 1.5 + Math.sin(time * 3 + marker.position.x) * 0.2;
       }
+    }
+
+    // Animate trees swaying with wind
+    for (const island of this.islands) {
+      island.trees.forEach((tree, i) => {
+        const foliage = (tree as any).foliage as THREE.Mesh;
+        if (foliage) {
+          // Subtle sway in wind direction
+          const swayAmount = 0.1;
+          const swaySpeed = 2;
+          const offset = island.position.x + island.position.z + i;
+          tree.rotation.x = Math.sin(time * swaySpeed + offset) * swayAmount * Math.cos(windRadians);
+          tree.rotation.z = Math.sin(time * swaySpeed + offset) * swayAmount * Math.sin(windRadians);
+        }
+      });
     }
   }
 
