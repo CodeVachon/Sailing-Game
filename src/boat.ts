@@ -220,12 +220,16 @@ export class Boat {
     const bobAmount = Math.sin(Date.now() * 0.003) * 0.1 * (1 + this.speed * 0.1);
     this.mesh.position.y = bobAmount;
 
-    // Heel (lean) based on relative wind and speed
-    const heelAngle = Math.sign(relativeWindAngle) * sailEfficiency * this.speed * 0.02;
+    // Heel (lean) to leeward based on wind pressure
+    // Boat heels away from the wind (toward leeward)
+    const heelAngle = -Math.sign(relativeWindAngle) * sailEfficiency * this.speed * 0.02;
     this.mesh.rotation.z = heelAngle;
 
     // Update sail and boom angle based on wind
-    const sailAngle = Math.sign(relativeWindAngle) * this.sailTrim * Math.PI * 0.4;
+    // Sail always goes to leeward (opposite side from where wind comes from)
+    // Negative relativeWindAngle = wind from port, sail to starboard (positive angle)
+    // Positive relativeWindAngle = wind from starboard, sail to port (negative angle)
+    const sailAngle = -Math.sign(relativeWindAngle) * this.sailTrim * Math.PI * 0.4;
     this.sail.rotation.y = sailAngle;
     this.boomPivot.rotation.y = sailAngle; // Rotate the pivot, boom follows
   }

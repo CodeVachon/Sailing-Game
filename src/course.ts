@@ -9,9 +9,17 @@ export interface CourseMarker {
   name: string;
 }
 
+export interface StartLine {
+  port: THREE.Vector3;      // Left buoy (when facing course)
+  starboard: THREE.Vector3; // Right buoy
+  center: THREE.Vector3;    // Middle of start line
+}
+
 export class Course {
   public markers: CourseMarker[] = [];
+  public startLine!: StartLine;
   private scene: THREE.Scene;
+  private startLineWidth: number = 25;
 
   constructor(scene: THREE.Scene, size: number = 100) {
     this.scene = scene;
@@ -19,24 +27,94 @@ export class Course {
   }
 
   private createTriangularCourse(size: number): void {
-    // Create equilateral triangle course
-    // Marker 1 (Start/Finish) - Orange
-    const marker1Pos = new THREE.Vector3(0, 0, -size * 0.5);
+    // Create equilateral triangle course with start/finish line
+    const startZ = -size * 0.5;
 
-    // Marker 2 (Windward) - Yellow
-    const marker2Pos = new THREE.Vector3(0, 0, size * 0.5);
+    // Start/Finish line buoys (orange) - spread apart to form a line
+    const startPortPos = new THREE.Vector3(-this.startLineWidth / 2, 0, startZ);
+    const startStarboardPos = new THREE.Vector3(this.startLineWidth / 2, 0, startZ);
 
-    // Marker 3 (Wing) - Blue
-    const marker3Pos = new THREE.Vector3(size * 0.866, 0, 0);
+    // Store start line info
+    this.startLine = {
+      port: startPortPos.clone(),
+      starboard: startStarboardPos.clone(),
+      center: new THREE.Vector3(0, 0, startZ),
+    };
 
-    this.createMarker(marker1Pos, 0xff6600, "Start/Finish");
-    this.createMarker(marker2Pos, 0xffcc00, "Windward");
-    this.createMarker(marker3Pos, 0x0066ff, "Wing");
+    // Windward mark - Yellow
+    const windwardPos = new THREE.Vector3(0, 0, size * 0.5);
 
-    // Create course boundary lines (optional visual aid)
-    this.createCourseLine(marker1Pos, marker2Pos);
-    this.createCourseLine(marker2Pos, marker3Pos);
-    this.createCourseLine(marker3Pos, marker1Pos);
+    // Wing mark - Blue
+    const wingPos = new THREE.Vector3(size * 0.866, 0, 0);
+
+    // Create markers
+    this.createMarker(startPortPos, 0xff6600, "Start Port");
+    this.createMarker(startStarboardPos, 0xff6600, "Start Starboard");
+    this.createMarker(windwardPos, 0xffcc00, "Windward");
+    this.createMarker(wingPos, 0x0066ff, "Wing");
+
+    // Create start/finish line (more visible than other lines)
+    this.createStartFinishLine(startPortPos, startStarboardPos);
+
+    // Create course boundary lines (triangle from starboard mark around course)
+    this.createCourseLine(startStarboardPos, windwardPos);
+    this.createCourseLine(windwardPos, wingPos);
+    this.createCourseLine(wingPos, startStarboardPos);
+  }
+
+  private createStartFinishLine(start: THREE.Vector3, end: THREE.Vector3): void {
+    const points = [
+      new THREE.Vector3(start.x, 0.5, start.z),
+      new THREE.Vector3(end.x, 0.5, end.z),
+    ];
+
+    const lineGeometry = new THREE.BufferGeometry().setFromPoints(points);
+    const lineMaterial = new THREE.LineDashedMaterial({
+      color: 0xff6600,
+      dashSize: 2,
+      gapSize: 1,
+      transparent: true,
+      opacity: 0.8,
+    });
+
+    const line = new THREE.Line(lineGeometry, lineMaterial);
+    line.computeLineDistances();
+    this.scene.add(line);
+  }
+
+  public getStartLineCenter(): THREE.Vector3 {
+    return this.startLine.center.clone();
+  }
+
+  public checkLineCrossing(prevPos: THREE.Vector3, currPos: THREE.Vector3): boolean {
+    // Check if boat crossed the start/finish line
+    const lineZ = this.startLine.center.z;
+    const lineMinX = this.startLine.port.x;
+    const lineMaxX = this.startLine.starboard.x;
+
+    // Check if we crossed the Z coordinate of the line
+    const crossedZ = (prevPos.z <= lineZ && currPos.z > lineZ) ||
+                     (prevPos.z >= lineZ && currPos.z < lineZ);
+
+    if (!crossedZ) return false;
+
+    // Interpolate X position at the crossing point
+    const t = (lineZ - prevPos.z) / (currPos.z - prevPos.z);
+    const crossX = prevPos.x + t * (currPos.x - prevPos.x);
+
+    // Check if crossing point is between the buoys
+    return crossX >= lineMinX && crossX <= lineMaxX;
+  }
+
+  public getCrossingDirection(prevPos: THREE.Vector3, currPos: THREE.Vector3): "forward" | "backward" | null {
+    const lineZ = this.startLine.center.z;
+
+    if (prevPos.z <= lineZ && currPos.z > lineZ) {
+      return "forward"; // Crossed going into the course (north)
+    } else if (prevPos.z > lineZ && currPos.z <= lineZ) {
+      return "backward"; // Crossed going back (south)
+    }
+    return null;
   }
 
   private createMarker(position: THREE.Vector3, color: number, name: string): void {
@@ -163,5 +241,21 @@ export class Course {
 
   public getMarkerPositions(): THREE.Vector3[] {
     return this.markers.map((m) => m.position.clone());
+  }
+
+  public getCourseCenter(): THREE.Vector3 {
+    // Calculate centroid of the racing triangle (starboard start, windward, wing)
+    const starboard = this.markers.find(m => m.name === "Start Starboard")?.position;
+    const windward = this.markers.find(m => m.name === "Windward")?.position;
+    const wing = this.markers.find(m => m.name === "Wing")?.position;
+
+    if (starboard && windward && wing) {
+      return new THREE.Vector3(
+        (starboard.x + windward.x + wing.x) / 3,
+        0,
+        (starboard.z + windward.z + wing.z) / 3
+      );
+    }
+    return new THREE.Vector3(0, 0, 0);
   }
 }

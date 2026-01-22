@@ -27,25 +27,31 @@ export function createWater(scene: THREE.Scene): THREE.Mesh {
   // Create water plane with custom shader for subtle waves
   const waterGeometry = new THREE.PlaneGeometry(1000, 1000, 100, 100);
 
-  // Water shader material
+  // Water shader material with wind-driven waves
   const waterMaterial = new THREE.ShaderMaterial({
     uniforms: {
       time: { value: 0 },
+      windDirection: { value: new THREE.Vector2(0.707, 0.707) }, // Default 45 degrees
       waterColor: { value: new THREE.Color(0x0066aa) },
       deepColor: { value: new THREE.Color(0x003366) },
     },
     vertexShader: `
       uniform float time;
+      uniform vec2 windDirection;
       varying vec2 vUv;
       varying float vElevation;
 
       void main() {
         vUv = uv;
 
-        // Create wave effect
-        float elevation = sin(position.x * 0.05 + time) * 0.5 +
-                         sin(position.y * 0.03 + time * 0.8) * 0.3 +
-                         sin((position.x + position.y) * 0.02 + time * 1.2) * 0.4;
+        // Project position onto wind direction for wave movement
+        float windAligned = dot(position.xy, windDirection);
+        float windPerpendicular = dot(position.xy, vec2(-windDirection.y, windDirection.x));
+
+        // Create waves moving in wind direction (subtract time to move with wind)
+        float elevation = sin(windAligned * 0.08 - time * 2.0) * 0.6 +
+                         sin(windAligned * 0.04 - time * 1.5) * 0.4 +
+                         sin(windPerpendicular * 0.06 - time * 0.5) * 0.2;
 
         vElevation = elevation;
 
@@ -58,6 +64,8 @@ export function createWater(scene: THREE.Scene): THREE.Mesh {
     fragmentShader: `
       uniform vec3 waterColor;
       uniform vec3 deepColor;
+      uniform vec2 windDirection;
+      uniform float time;
       varying vec2 vUv;
       varying float vElevation;
 
@@ -65,10 +73,14 @@ export function createWater(scene: THREE.Scene): THREE.Mesh {
         float mixFactor = (vElevation + 1.0) * 0.5;
         vec3 color = mix(deepColor, waterColor, mixFactor);
 
-        // Add subtle grid pattern
-        float gridX = step(0.98, fract(vUv.x * 50.0));
-        float gridY = step(0.98, fract(vUv.y * 50.0));
-        color += (gridX + gridY) * 0.05;
+        // Add wind-aligned wave lines pattern
+        vec2 windUv = vec2(
+          dot(vUv - 0.5, windDirection),
+          dot(vUv - 0.5, vec2(-windDirection.y, windDirection.x))
+        );
+        float waveLines = sin((windUv.x * 80.0) - time * 2.0) * 0.5 + 0.5;
+        waveLines = smoothstep(0.4, 0.6, waveLines);
+        color += vec3(0.05, 0.08, 0.1) * waveLines;
 
         // Fresnel-like edge highlighting
         color += vec3(0.1, 0.15, 0.2) * (1.0 - smoothstep(0.0, 0.5, vElevation + 0.5));
@@ -111,9 +123,15 @@ export function createLighting(scene: THREE.Scene): void {
   scene.add(hemiLight);
 }
 
-export function updateWater(water: THREE.Mesh, time: number): void {
+export function updateWater(water: THREE.Mesh, time: number, windDirectionDegrees: number): void {
   const material = water.material as THREE.ShaderMaterial;
   if (material.uniforms.time) {
     material.uniforms.time.value = time;
+  }
+  if (material.uniforms.windDirection) {
+    // Convert wind direction (where it comes FROM) to vector (where it goes TO)
+    // Add 180 degrees to get the direction waves travel
+    const radians = ((windDirectionDegrees + 180) * Math.PI) / 180;
+    material.uniforms.windDirection.value.set(Math.sin(radians), Math.cos(radians));
   }
 }

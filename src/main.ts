@@ -29,6 +29,15 @@ class SailingGame {
   private isPaused: boolean = false;
   private startPosition: THREE.Vector3;
 
+  // Lap timing
+  private previousBoatPosition: THREE.Vector3 = new THREE.Vector3();
+  private lapStartTime: number = 0;
+  private currentLapTime: number = 0;
+  private lapTimes: number[] = [];
+  private hasStartedLap: boolean = false;
+  private passedWindward: boolean = false;
+  private passedWing: boolean = false;
+
   constructor() {
     const container = document.getElementById("game-container")!;
 
@@ -46,9 +55,14 @@ class SailingGame {
     // Create wind system
     this.wind = new Wind(this.scene, 45, 15);
 
-    // Create boat at starting position
-    this.startPosition = new THREE.Vector3(0, 0, -30);
+    // Position wind arrow at course center
+    this.wind.setCourseCenter(this.course.getCourseCenter());
+
+    // Create boat at center of start line
+    this.startPosition = this.course.getStartLineCenter();
+    this.startPosition.z -= 5; // Slightly behind the line
     this.boat = new Boat(this.scene, this.startPosition);
+    this.previousBoatPosition.copy(this.startPosition);
 
     // Create chase camera
     this.chaseCamera = new ChaseCamera(this.boat);
@@ -106,8 +120,15 @@ class SailingGame {
 
   private resetGame(): void {
     this.boat.reset(this.startPosition);
+    this.previousBoatPosition.copy(this.startPosition);
+    this.lapStartTime = 0;
+    this.currentLapTime = 0;
+    this.hasStartedLap = false;
+    this.passedWindward = false;
+    this.passedWing = false;
     this.isPaused = false;
     this.ui.setPaused(false);
+    this.ui.updateLapTime(0, this.lapTimes);
   }
 
   private handleKeyUp(event: KeyboardEvent): void {
@@ -163,20 +184,79 @@ class SailingGame {
     // Update boat physics
     this.boat.updatePhysics(this.wind, deltaTime);
 
+    // Check for lap progress
+    this.checkLapProgress();
+
+    // Update lap timer
+    if (this.hasStartedLap) {
+      this.currentLapTime = this.gameTime - this.lapStartTime;
+    }
+
     // Update camera
     this.chaseCamera.update(deltaTime);
 
-    // Update wind indicator position to follow boat
-    this.wind.setArrowPosition(this.boat.position);
-
-    // Update water animation
-    updateWater(this.water, this.gameTime);
+    // Update water animation with wind direction
+    updateWater(this.water, this.gameTime, this.wind.direction);
 
     // Update course markers animation
     this.course.update(this.wind.direction);
 
     // Update UI
     this.ui.update(this.boat, this.wind);
+    this.ui.updateLapTime(this.currentLapTime, this.lapTimes);
+
+    // Store previous position for next frame
+    this.previousBoatPosition.copy(this.boat.position);
+  }
+
+  private checkLapProgress(): void {
+    const boatPos = this.boat.position;
+
+    // Check if crossed start/finish line
+    if (this.course.checkLineCrossing(this.previousBoatPosition, boatPos)) {
+      const direction = this.course.getCrossingDirection(this.previousBoatPosition, boatPos);
+
+      if (direction === "forward") {
+        if (!this.hasStartedLap) {
+          // Starting a new lap
+          this.hasStartedLap = true;
+          this.lapStartTime = this.gameTime;
+          this.passedWindward = false;
+          this.passedWing = false;
+        } else if (this.passedWindward && this.passedWing) {
+          // Completed a lap (crossed all marks and returned)
+          this.lapTimes.push(this.currentLapTime);
+          // Keep only best 5 times
+          this.lapTimes.sort((a, b) => a - b);
+          if (this.lapTimes.length > 5) {
+            this.lapTimes = this.lapTimes.slice(0, 5);
+          }
+          // Start new lap
+          this.lapStartTime = this.gameTime;
+          this.passedWindward = false;
+          this.passedWing = false;
+        }
+      }
+    }
+
+    // Check mark rounding (simple proximity check)
+    const markers = this.course.markers;
+    const windwardMark = markers.find(m => m.name === "Windward");
+    const wingMark = markers.find(m => m.name === "Wing");
+
+    if (windwardMark && !this.passedWindward) {
+      const dist = boatPos.distanceTo(windwardMark.position);
+      if (dist < 15) {
+        this.passedWindward = true;
+      }
+    }
+
+    if (wingMark && !this.passedWing) {
+      const dist = boatPos.distanceTo(wingMark.position);
+      if (dist < 15) {
+        this.passedWing = true;
+      }
+    }
   }
 }
 

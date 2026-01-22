@@ -23,40 +23,54 @@ export class Wind {
   private createWindIndicator(): void {
     this.arrow = new THREE.Group();
 
-    // Arrow shaft
-    const shaftGeometry = new THREE.CylinderGeometry(0.3, 0.3, 8, 8);
+    // Create a horizontal arrow laying on the water surface
+    // Arrow shaft (horizontal cylinder)
+    const shaftGeometry = new THREE.CylinderGeometry(0.4, 0.4, 12, 8);
     const shaftMaterial = new THREE.MeshStandardMaterial({
       color: 0xff6b6b,
       emissive: 0xff6b6b,
-      emissiveIntensity: 0.3,
+      emissiveIntensity: 0.5,
     });
     const shaft = new THREE.Mesh(shaftGeometry, shaftMaterial);
-    shaft.position.y = 4;
+    shaft.rotation.x = Math.PI / 2; // Lay horizontal
+    shaft.position.z = -3; // Offset back from arrow head
     this.arrow.add(shaft);
 
-    // Arrow head
-    const headGeometry = new THREE.ConeGeometry(0.8, 2, 8);
+    // Arrow head (cone pointing forward)
+    const headGeometry = new THREE.ConeGeometry(1.2, 3, 8);
     const headMaterial = new THREE.MeshStandardMaterial({
       color: 0xff6b6b,
       emissive: 0xff6b6b,
-      emissiveIntensity: 0.3,
+      emissiveIntensity: 0.5,
     });
     const head = new THREE.Mesh(headGeometry, headMaterial);
-    head.position.y = 9;
+    head.rotation.x = -Math.PI / 2; // Point forward
+    head.position.z = 4.5;
     this.arrow.add(head);
 
-    // Position the indicator in the scene (high up so it's visible)
-    this.arrow.position.set(0, 30, 0);
-    this.arrow.rotation.x = Math.PI; // Point down from sky
+    // Tail feathers for clarity
+    const tailGeometry = new THREE.ConeGeometry(0.8, 2, 8);
+    const tail = new THREE.Mesh(tailGeometry, headMaterial);
+    tail.rotation.x = Math.PI / 2; // Point backward
+    tail.position.z = -10;
+    this.arrow.add(tail);
+
+    // Position will be set by setCourseCenter()
+    this.arrow.position.set(0, 2, 0);
 
     this.scene.add(this.arrow);
     this.updateArrowRotation();
   }
 
+  public setCourseCenter(position: THREE.Vector3): void {
+    this.arrow.position.set(position.x, 2, position.z);
+  }
+
   private updateArrowRotation(): void {
-    // Rotate arrow to point in wind direction
-    // Wind direction is where wind comes FROM, arrow points where it's going TO
-    this.arrow.rotation.z = (this.direction * Math.PI) / 180;
+    // Rotate arrow to point in wind direction (where wind is blowing TO)
+    // Wind direction is where wind comes FROM, so add 180 to point where it's going
+    const windToRadians = ((this.direction + 180) * Math.PI) / 180;
+    this.arrow.rotation.y = -windToRadians;
   }
 
   public update(deltaTime: number): void {

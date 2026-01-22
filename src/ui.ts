@@ -7,6 +7,9 @@ export class UI {
   private sailTrimFill: HTMLElement;
   private windArrow: HTMLElement;
   private pauseOverlay: HTMLElement;
+  private timerPanel: HTMLElement;
+  private currentTimeElement: HTMLElement;
+  private leaderboardElement: HTMLElement;
 
   constructor() {
     this.speedElement = document.getElementById("speed-value")!;
@@ -14,6 +17,72 @@ export class UI {
     this.sailTrimFill = document.getElementById("sail-trim-fill")!;
     this.windArrow = document.getElementById("wind-arrow")!;
     this.pauseOverlay = this.createPauseOverlay();
+    const { panel, currentTime, leaderboard } = this.createTimerPanel();
+    this.timerPanel = panel;
+    this.currentTimeElement = currentTime;
+    this.leaderboardElement = leaderboard;
+  }
+
+  private createTimerPanel(): { panel: HTMLElement; currentTime: HTMLElement; leaderboard: HTMLElement } {
+    const panel = document.createElement("div");
+    panel.id = "timer-panel";
+    panel.innerHTML = `
+      <div class="hud-panel">
+        <div class="hud-label">Current Lap</div>
+        <div class="hud-value timer-value" id="current-lap-time">0:00.0</div>
+      </div>
+      <div class="hud-panel leaderboard">
+        <div class="hud-label">Best Laps</div>
+        <ol id="lap-leaderboard"></ol>
+      </div>
+    `;
+    panel.style.cssText = `
+      position: absolute;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: white;
+      text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+      pointer-events: none;
+      text-align: center;
+    `;
+
+    const hudPanels = panel.querySelectorAll(".hud-panel");
+    hudPanels.forEach((p) => {
+      (p as HTMLElement).style.cssText = `
+        background: rgba(0, 0, 0, 0.5);
+        padding: 15px 25px;
+        border-radius: 8px;
+        margin-bottom: 10px;
+      `;
+    });
+
+    const timerValue = panel.querySelector(".timer-value") as HTMLElement;
+    timerValue.style.cssText = `
+      font-size: 36px;
+      font-weight: bold;
+      font-family: 'Courier New', monospace;
+    `;
+
+    const leaderboardPanel = panel.querySelector(".leaderboard") as HTMLElement;
+    leaderboardPanel.style.display = "none";
+
+    const leaderboardList = panel.querySelector("#lap-leaderboard") as HTMLElement;
+    leaderboardList.style.cssText = `
+      list-style-position: inside;
+      padding: 0;
+      margin: 10px 0 0 0;
+      font-family: 'Courier New', monospace;
+      font-size: 16px;
+    `;
+
+    document.getElementById("game-container")!.appendChild(panel);
+
+    return {
+      panel,
+      currentTime: panel.querySelector("#current-lap-time")!,
+      leaderboard: leaderboardList,
+    };
   }
 
   private createPauseOverlay(): HTMLElement {
@@ -63,6 +132,32 @@ export class UI {
 
   public setPaused(paused: boolean): void {
     this.pauseOverlay.style.display = paused ? "flex" : "none";
+  }
+
+  private formatTime(seconds: number): string {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs.toFixed(1).padStart(4, "0")}`;
+  }
+
+  public updateLapTime(currentTime: number, bestTimes: number[]): void {
+    // Update current lap time
+    this.currentTimeElement.textContent = this.formatTime(currentTime);
+
+    // Update leaderboard
+    const leaderboardPanel = this.timerPanel.querySelector(".leaderboard") as HTMLElement;
+
+    if (bestTimes.length > 0) {
+      leaderboardPanel.style.display = "block";
+      this.leaderboardElement.innerHTML = bestTimes
+        .map((time, index) => {
+          const medal = index === 0 ? " \u{1F947}" : index === 1 ? " \u{1F948}" : index === 2 ? " \u{1F949}" : "";
+          return `<li style="margin: 5px 0;">${this.formatTime(time)}${medal}</li>`;
+        })
+        .join("");
+    } else {
+      leaderboardPanel.style.display = "none";
+    }
   }
 
   public update(boat: Boat, wind: Wind): void {
